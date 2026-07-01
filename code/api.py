@@ -1,5 +1,6 @@
 import os, sys
 from pathlib import Path
+from typing import Optional
 from fastapi import FastAPI, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
@@ -79,6 +80,15 @@ _STATUS_COLOR = {"Normal": "#27ae60", "Monitor": "#f39c12", "Abnormal": "#e74c3c
 _RISK_LABEL = {1: "LOW", 2: "LOW", 3: "MEDIUM", 4: "HIGH", 5: "CRITICAL"}
 
 PHASE_RISK_THRESHOLDS = {"CRITICAL": 5, "HIGH": 4, "MEDIUM": 3, "LOW": 2}
+
+_COMPONENT_NAMES = [
+    "Health Index based on Aging",
+    "Feeder Health Index",
+    "Cable Health Index",
+    "Joint Health Index",
+    "Manhole Health Index",
+    "Spare Part Availability Index",
+]
 
 
 def _phase_risk(hi: float) -> str:
@@ -246,3 +256,44 @@ def delete_inspection(inspection_id: int):
         return {"ok": False, "error": "No database connection"}
     ok = db.delete_inspection(inspection_id)
     return {"ok": bool(ok)}
+
+
+@app.get("/api/health-index")
+def health_index(zone: Optional[str] = "All Zones"):
+    if not db.is_connected():
+        return {
+            "components": [
+                {"name": n, "score": 0.0, "likelihood": 1, "consequence": 3, "remark": "No data"}
+                for n in _COMPONENT_NAMES
+            ],
+            "route_hi": 0.0,
+            "remaining_life": [],
+            "total_assets": 0,
+        }
+    result = db.calculate_health_scores(zone if zone != "All Zones" else None)
+    scores = result.get("scores", [0.0] * 6)
+    likes = result.get("likelihood", [1] * 6)
+    cons = result.get("consequence", [3] * 6)
+    remarks = result.get("remarks", [""] * 6)
+    components = [
+        {"name": _COMPONENT_NAMES[i], "score": scores[i], "likelihood": likes[i],
+         "consequence": cons[i], "remark": remarks[i]}
+        for i in range(6)
+    ]
+    valid = [s for s in scores if s > 0]
+    route_hi = round(sum(valid) / len(valid), 1) if valid else 0.0
+    life = db.predict_remaining_life(zone if zone != "All Zones" else None)
+    return {
+        "components": components,
+        "route_hi": route_hi,
+        "remaining_life": life,
+        "total_assets": result.get("total", 0),
+    }
+
+
+@app.get("/api/risk-matrix")
+def risk_matrix(zone: Optional[str] = "All Zones"):
+    if not db.is_connected():
+        return {"points": []}
+    points = db.get_manhole_risk_points(zone if zone != "All Zones" else None)
+    return {"points": points}

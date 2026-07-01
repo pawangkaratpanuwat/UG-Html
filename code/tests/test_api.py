@@ -96,3 +96,21 @@ def test_overview_shape():
     assert "risk_points" in body
     kpis = body["kpis"]
     assert "manholes" in kpis and "critical" in kpis and "normal" in kpis
+
+
+def test_health_index_shape():
+    r = client.get("/api/health-index")
+    assert r.status_code == 200
+    body = r.json()
+    assert "components" in body
+    assert "route_hi" in body
+    assert "remaining_life" in body
+    assert isinstance(body["components"], list)
+
+
+def test_risk_matrix_shape():
+    r = client.get("/api/risk-matrix")
+    assert r.status_code == 200
+    body = r.json()
+    assert "points" in body
+    assert isinstance(body["points"], list)
