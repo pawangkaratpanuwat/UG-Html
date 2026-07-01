@@ -8,7 +8,7 @@ APP    := code/UG.py
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install env run seed test clean
+.PHONY: help install env run web seed test clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -30,6 +30,9 @@ env: ## Create code/.env from the template (won't overwrite an existing one)
 
 run: ## Run the Streamlit app (works without a DB — uses demo data)
 	$(BIN)/streamlit run $(APP)
+
+web: install ## Run the HTML web app at http://localhost:8000
+	$(BIN)/uvicorn code.api:app --reload --host 0.0.0.0 --port 8000
 
 seed: ## Generate code/test_data.xlsx sample inspection data
 	cd code && $(BIN)/python generate_test_data.py
