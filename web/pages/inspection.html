@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Inspection Sheet — GPSC</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+</head>
+<body>
+<div id="global-spinner"></div>
+<div id="sidebar"></div>
+<main class="main-content">
+  <div class="page-header">
+    <h1>⚡ Inspection Sheet</h1>
+    <p>Record electrical measurements and manhole visual inspection data</p>
+  </div>
+
+  <!-- Zone + Manhole selectors -->
+  <div class="card">
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label">Zone</label>
+        <select id="sel-zone" class="form-control" onchange="onZoneChange()"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Manhole / Asset</label>
+        <select id="sel-manhole" class="form-control"></select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Load Past Record</label>
+      <select id="sel-past" class="form-control" onchange="loadPast()">
+        <option value="">— select a past inspection —</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('electrical',this)">⚡ Electrical Inspection</button>
+    <button class="tab-btn" onclick="switchTab('visual',this)">📋 Manhole Visual Sheet</button>
+  </div>
+
+  <!-- Tab 1: Electrical -->
+  <div id="tab-electrical" class="tab-panel active card">
+    <div class="grid-2">
+      <div class="form-group"><label class="form-label">Inspection Date</label><input type="date" id="f-date" class="form-control"></div>
+      <div class="form-group"><label class="form-label">Cable Code</label><input type="text" id="f-cable-code" class="form-control" placeholder="e.g. XLPE 3×240"></div>
+      <div class="form-group"><label class="form-label">Manufacturer Year</label><input type="text" id="f-mfg-year" class="form-control" placeholder="e.g. 2005"></div>
+      <div class="form-group"><label class="form-label">Voltage Class</label>
+        <select id="f-voltage" class="form-control"><option>MV</option><option>HV</option></select></div>
+      <div class="form-group"><label class="form-label">Ambient Temp (°C)</label><input type="number" id="f-temp" class="form-control"></div>
+      <div class="form-group"><label class="form-label">Humidity (%)</label><input type="number" id="f-humidity" class="form-control"></div>
+    </div>
+
+    <h4 style="margin:16px 0 10px;font-size:13px;color:var(--primary)">Measurements</h4>
+    <div class="grid-3">
+      <div class="form-group"><label class="form-label">Tan Delta (%)</label><input type="number" step="0.01" id="f-tan" class="form-control"></div>
+      <div class="form-group"><label class="form-label">PD Value (pC)</label><input type="number" step="0.1" id="f-pd" class="form-control"></div>
+      <div class="form-group"><label class="form-label">IR Value (MΩ)</label><input type="number" step="1" id="f-ir" class="form-control"></div>
+    </div>
+
+    <h4 style="margin:16px 0 10px;font-size:13px;color:var(--primary)">Phase Status (A / B / C)</h4>
+    <table class="data-table" style="margin-bottom:16px">
+      <thead><tr><th>Parameter</th><th>Phase A</th><th>Phase B</th><th>Phase C</th></tr></thead>
+      <tbody>
+        <tr><td>IR (Insulation Resistance)</td>
+          <td><select id="f-ir-a" class="form-control" style="min-width:110px"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-ir-b" class="form-control" style="min-width:110px"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-ir-c" class="form-control" style="min-width:110px"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+        </tr>
+        <tr><td>PD (Partial Discharge)</td>
+          <td><select id="f-pd-a" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-pd-b" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-pd-c" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+        </tr>
+        <tr><td>Sheath / Bonding Current</td>
+          <td><select id="f-cur-a" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-cur-b" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-cur-c" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+        </tr>
+        <tr><td>Visual Jacket</td>
+          <td><select id="f-vj-a" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-vj-b" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-vj-c" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+        </tr>
+        <tr><td>Link Box</td>
+          <td><select id="f-lb-a" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-lb-b" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select id="f-lb-c" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div id="save-msg" style="display:none;padding:10px;border-radius:6px;margin-bottom:12px"></div>
+    <button class="btn btn-primary" onclick="saveInspection()">💾 Save Inspection</button>
+  </div>
+
+  <!-- Tab 2: Visual -->
+  <div id="tab-visual" class="tab-panel card">
+    <div class="grid-2">
+      <div class="form-group"><label class="form-label">Manhole Type</label><input type="text" id="v-type" class="form-control"></div>
+      <div class="form-group"><label class="form-label">Cable Feeder No.</label><input type="text" id="v-feeder" class="form-control"></div>
+      <div class="form-group"><label class="form-label">GPS Mark</label><input type="text" id="v-gps" class="form-control"></div>
+      <div class="form-group"><label class="form-label">Location</label><input type="text" id="v-loc" class="form-control"></div>
+    </div>
+    <h4 style="margin:12px 0 8px;font-size:13px;color:var(--primary)">Room / Structure Conditions</h4>
+    <div class="grid-2">
+      <div class="form-group"><label class="form-label">Room Condition</label>
+        <select id="v-room" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></div>
+      <div class="form-group"><label class="form-label">Structure Condition</label>
+        <select id="v-struct" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></div>
+    </div>
+    <h4 style="margin:12px 0 8px;font-size:13px;color:var(--primary)">Grounding</h4>
+    <div class="grid-2">
+      <div class="form-group"><label class="form-label">Grounding Resistance (Ω)</label><input type="number" id="v-ground" class="form-control"></div>
+    </div>
+    <h4 style="margin:12px 0 8px;font-size:13px;color:var(--primary)">Sign-off</h4>
+    <div class="grid-3">
+      <div class="form-group"><label class="form-label">Inspected by</label><input type="text" id="v-insp" class="form-control"></div>
+      <div class="form-group"><label class="form-label">Witnessed by</label><input type="text" id="v-wit" class="form-control"></div>
+      <div class="form-group"><label class="form-label">Reviewed by</label><input type="text" id="v-rev" class="form-control"></div>
+    </div>
+  </div>
+</main>
+
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/api.js"></script>
+<script>
+nav.init('inspection');
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+async function onZoneChange() {
+  const zone = document.getElementById('sel-zone').value;
+  const mhSel = document.getElementById('sel-manhole');
+  const zd = await apiFetch('/api/manholes');
+  if (!zd) return;
+  const filtered = zd.manholes.filter(m => zone === 'All Zones' || m.zone === zone);
+  mhSel.innerHTML = filtered.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+}
+
+async function loadPast() {
+  const id = document.getElementById('sel-past').value;
+  if (!id) return;
+  const rec = await apiFetch(`/api/inspections/${id}`);
+  if (!rec || !rec.manhole_name) return;
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+  setVal('f-date', rec.inspect_date);
+  setVal('f-tan', rec.tan_delta);
+  setVal('f-pd', rec.pd_value);
+  setVal('f-ir', rec.ir_value);
+  setVal('f-ir-a', rec.ir_status_a); setVal('f-ir-b', rec.ir_status_b); setVal('f-ir-c', rec.ir_status_c);
+  setVal('f-pd-a', rec.pd_status_a); setVal('f-pd-b', rec.pd_status_b); setVal('f-pd-c', rec.pd_status_c);
+  setVal('f-vj-a', rec.visual_jacket_a); setVal('f-vj-b', rec.visual_jacket_b); setVal('f-vj-c', rec.visual_jacket_c);
+  setVal('f-lb-a', rec.link_box_a); setVal('f-lb-b', rec.link_box_b); setVal('f-lb-c', rec.link_box_c);
+  setVal('f-cur-a', rec.current_a); setVal('f-cur-b', rec.current_b); setVal('f-cur-c', rec.current_c);
+}
+
+async function saveInspection() {
+  const zone = document.getElementById('sel-zone').value;
+  const manhole = document.getElementById('sel-manhole').value;
+  const g = id => document.getElementById(id)?.value || '';
+  const payload = {
+    zone, manhole_name: manhole,
+    inspect_date: g('f-date'), cable_code: g('f-cable-code'),
+    mfg_year: g('f-mfg-year'), voltage_class: g('f-voltage'),
+    ambient_temp: parseFloat(g('f-temp')) || null,
+    humidity: parseFloat(g('f-humidity')) || null,
+    tan_delta: parseFloat(g('f-tan')) || null,
+    pd_value: parseFloat(g('f-pd')) || null,
+    ir_value: parseFloat(g('f-ir')) || null,
+    ir_status_a: g('f-ir-a'), ir_status_b: g('f-ir-b'), ir_status_c: g('f-ir-c'),
+    pd_status_a: g('f-pd-a'), pd_status_b: g('f-pd-b'), pd_status_c: g('f-pd-c'),
+    visual_jacket_a: g('f-vj-a'), visual_jacket_b: g('f-vj-b'), visual_jacket_c: g('f-vj-c'),
+    link_box_a: g('f-lb-a'), link_box_b: g('f-lb-b'), link_box_c: g('f-lb-c'),
+    current_a: g('f-cur-a'), current_b: g('f-cur-b'), current_c: g('f-cur-c'),
+  };
+  const res = await fetch('/api/inspections', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  const body = await res.json();
+  const msg = document.getElementById('save-msg');
+  msg.style.display = 'block';
+  if (body.ok) { msg.style.background = '#d4edda'; msg.style.color = '#155724'; msg.textContent = '✅ Inspection saved successfully.'; }
+  else { msg.style.background = '#f8d7da'; msg.style.color = '#721c24'; msg.textContent = '❌ Could not save — no database connection.'; }
+}
+
+async function init() {
+  const zd = await apiFetch('/api/zones');
+  if (!zd) return;
+  const zoneSel = document.getElementById('sel-zone');
+  zoneSel.innerHTML = zd.zones.map(z => `<option value="${z}">${z}</option>`).join('');
+  await onZoneChange();
+
+  const insp = await apiFetch('/api/inspections');
+  if (insp && insp.inspections.length) {
+    const pastSel = document.getElementById('sel-past');
+    insp.inspections.forEach(r => {
+      pastSel.innerHTML += `<option value="${r.id}">${r.manhole_name} — ${r.inspect_date}</option>`;
+    });
+  }
+
+  document.getElementById('f-date').value = new Date().toISOString().slice(0,10);
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
