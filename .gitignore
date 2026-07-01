@@ -1,0 +1,29 @@
+# Secrets
+code/.env
+*.env
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS
+.DS_Store
+
+# Superpowers transient state
+.superpowers/
+
+# Agent skills (installed locally via the `skills` CLI; not part of the app)
+.agents/
+.claude/
+skills-lock.json
+
+# Local virtualenv (created by `make install`)
+.venv/
+
+# Streamlit static dumps / large generated data
+code/*_dump.txt
+code/test_data*.xlsx
+
+# Excel lock/temp files
+~$*.xlsx
