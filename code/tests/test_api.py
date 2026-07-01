@@ -105,6 +105,7 @@ def test_health_index_shape():
     assert "components" in body
     assert "route_hi" in body
     assert "remaining_life" in body
+    assert "total_assets" in body
     assert isinstance(body["components"], list)
 
 

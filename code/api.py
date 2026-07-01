@@ -271,17 +271,20 @@ def health_index(zone: Optional[str] = "All Zones"):
             "total_assets": 0,
         }
     result = db.calculate_health_scores(zone if zone != "All Zones" else None)
-    scores = result.get("scores", [0.0] * 6)
-    likes = result.get("likelihood", [1] * 6)
-    cons = result.get("consequence", [3] * 6)
-    remarks = result.get("remarks", [""] * 6)
+    scores = (result.get("scores") or []) + [0.0] * 6
+    likes = (result.get("likelihood") or []) + [1] * 6
+    cons = (result.get("consequence") or []) + [3] * 6
+    remarks = (result.get("remarks") or []) + [""] * 6
+    scores = scores[:6]
+    likes = likes[:6]
+    cons = cons[:6]
+    remarks = remarks[:6]
     components = [
         {"name": _COMPONENT_NAMES[i], "score": scores[i], "likelihood": likes[i],
          "consequence": cons[i], "remark": remarks[i]}
         for i in range(6)
     ]
-    valid = [s for s in scores if s > 0]
-    route_hi = round(sum(valid) / len(valid), 1) if valid else 0.0
+    route_hi = round(sum(scores) / 6, 1)
     life = db.predict_remaining_life(zone if zone != "All Zones" else None)
     return {
         "components": components,
