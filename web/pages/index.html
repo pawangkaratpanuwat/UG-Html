@@ -80,7 +80,7 @@ async function init() {
   if (!data) return;
 
   // KPIs
-  const k = data.kpis;
+  const k = data.kpis || {};
   document.getElementById('kpi-manholes').textContent = k.manholes;
   document.getElementById('kpi-joints').textContent   = k.joints;
   document.getElementById('kpi-critical').textContent = k.critical;
@@ -123,7 +123,7 @@ async function init() {
     const rc = p.risk==='LOW'?'badge-good':p.risk==='MEDIUM'?'badge-monitor':'badge-abnormal';
     tbody.innerHTML+=`<tr>
       <td><strong>${p.phase}</strong></td>
-      <td>${p.health.toFixed(1)}%</td>
+      <td>${(p.health ?? 0).toFixed(1)}%</td>
       <td><span class="badge ${rc}">${p.risk}</span></td>
       <td>${p.trend}</td>
     </tr>`;
@@ -146,7 +146,7 @@ async function init() {
       if(!m.latitude||!m.longitude) return;
       const col=STATUS_COLOR[m.status]||'#27ae60';
       const icon=L.divIcon({html:`<div style="width:12px;height:12px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)"></div>`,className:'',iconAnchor:[6,6]});
-      L.marker([m.latitude,m.longitude],{icon}).bindPopup(`<b>${m.name}</b><br>${m.zone}<br>HI: ${m.health_score.toFixed(1)}%`).addTo(map);
+      L.marker([m.latitude,m.longitude],{icon}).bindPopup(`<b>${m.name}</b><br>${m.zone}<br>HI: ${(m.health_score??0).toFixed(1)}%`).addTo(map);
     });
   }
 }
