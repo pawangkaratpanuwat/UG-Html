@@ -68,13 +68,17 @@ function redraw() {
     getPosition: d => [d.longitude, d.latitude],
     getElevation: d => Math.max(10, d.health_score * hs / 100),
     getFillColor: d => hiColor(d.health_score),
+    updateTriggers: {
+      getElevation: [_data.length],
+      getFillColor: [_data.length],
+    },
     onHover: ({object, x, y}) => {
       const tt = document.getElementById('tooltip');
       if (object) {
         tt.style.display = 'block';
         tt.style.left = x + 14 + 'px';
         tt.style.top  = y + 'px';
-        tt.innerHTML = `<strong>${object.name}</strong><br>${object.zone}<br>HI: ${object.health_score.toFixed(1)}%<br>${object.status}`;
+        tt.innerHTML = `<strong>${object.name || '—'}</strong><br>${object.zone || '—'}<br>HI: ${(object.health_score ?? 0).toFixed(1)}%<br>${object.status || '—'}`;
       } else {
         tt.style.display = 'none';
       }
@@ -87,7 +91,11 @@ function redraw() {
 async function init() {
   const data = await apiFetch('/api/manholes');
   if (!data) return;
-  _data = data.manholes.filter(m => m.latitude && m.longitude && m.health_score >= 0);
+  _data = (data.manholes || []).filter(m =>
+    m.latitude != null && m.longitude != null &&
+    !(m.latitude === 0 && m.longitude === 0) &&
+    (m.health_score ?? -1) >= 0
+  );
 
   const center = _data.length
     ? [_data.reduce((s,m)=>s+m.longitude,0)/_data.length, _data.reduce((s,m)=>s+m.latitude,0)/_data.length]
