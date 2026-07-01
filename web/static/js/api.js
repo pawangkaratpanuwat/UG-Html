@@ -16,3 +16,4 @@ const apiFetch = async (url) => {
     if (spinner) spinner.style.display = 'none';
   }
 };
+window.apiFetch = apiFetch;
