@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>3D Route (Sandbox) — GPSC</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <script src="https://unpkg.com/deck.gl@9.0.28/dist.min.js" defer></script>
+  <style>
+    #deck-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    #deck-wrap { position: relative; height: calc(100vh - 200px); border-radius: 10px; overflow: hidden; background: #1a2332; }
+    #tooltip { position: fixed; pointer-events: none; background: rgba(0,0,0,.8); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; display: none; z-index: 500; }
+  </style>
+</head>
+<body>
+<div id="global-spinner"></div>
+<div id="sidebar"></div>
+<main class="main-content">
+  <div class="page-header">
+    <h1>🗽 3D Route (Sandbox)</h1>
+    <p>Each manhole is a 3D column — height and color indicate condition. Drag to tilt, scroll to zoom.</p>
+  </div>
+
+  <div class="card" style="margin-bottom:12px;display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+    <div>
+      <label class="form-label">Height scale</label>
+      <input type="range" id="height-scale" min="100" max="5000" value="1000" style="width:140px" oninput="redraw()">
+    </div>
+    <div>
+      <label class="form-label">Radius (m)</label>
+      <input type="range" id="radius" min="20" max="200" value="60" style="width:140px" oninput="redraw()">
+    </div>
+    <div style="font-size:12px;color:var(--muted)">
+      🟢 Good (HI≥70) &nbsp; 🟡 Fair (50–70) &nbsp; 🔴 Poor (&lt;50)
+    </div>
+  </div>
+
+  <div id="deck-wrap">
+    <canvas id="deck-canvas"></canvas>
+  </div>
+  <div id="tooltip"></div>
+</main>
+
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/api.js"></script>
+<script>
+nav.init('3d');
+
+let _deckgl, _data = [];
+
+function hiColor(hi) {
+  if (hi >= 70) return [39, 174, 96, 200];
+  if (hi >= 50) return [243, 156, 18, 200];
+  return [231, 76, 60, 200];
+}
+
+function redraw() {
+  if (!_deckgl || !_data.length) return;
+  const hs = parseInt(document.getElementById('height-scale').value);
+  const radius = parseInt(document.getElementById('radius').value);
+
+  const layer = new deck.ColumnLayer({
+    id: 'manholes',
+    data: _data,
+    diskResolution: 12,
+    radius: radius,
+    extruded: true,
+    pickable: true,
+    getPosition: d => [d.longitude, d.latitude],
+    getElevation: d => Math.max(10, d.health_score * hs / 100),
+    getFillColor: d => hiColor(d.health_score),
+    onHover: ({object, x, y}) => {
+      const tt = document.getElementById('tooltip');
+      if (object) {
+        tt.style.display = 'block';
+        tt.style.left = x + 14 + 'px';
+        tt.style.top  = y + 'px';
+        tt.innerHTML = `<strong>${object.name}</strong><br>${object.zone}<br>HI: ${object.health_score.toFixed(1)}%<br>${object.status}`;
+      } else {
+        tt.style.display = 'none';
+      }
+    },
+  });
+
+  _deckgl.setProps({ layers: [layer] });
+}
+
+async function init() {
+  const data = await apiFetch('/api/manholes');
+  if (!data) return;
+  _data = data.manholes.filter(m => m.latitude && m.longitude && m.health_score >= 0);
+
+  const center = _data.length
+    ? [_data.reduce((s,m)=>s+m.longitude,0)/_data.length, _data.reduce((s,m)=>s+m.latitude,0)/_data.length]
+    : [101.135, 12.685];
+
+  _deckgl = new deck.DeckGL({
+    canvas: 'deck-canvas',
+    initialViewState: { longitude: center[0], latitude: center[1], zoom: 13, pitch: 45, bearing: -15 },
+    controller: true,
+    layers: [],
+  });
+
+  redraw();
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
