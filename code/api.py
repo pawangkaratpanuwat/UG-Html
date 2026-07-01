@@ -34,3 +34,87 @@ def root():
 @app.get("/api/health")
 def health():
     return {"status": "ok", "db": db.is_connected()}
+
+
+def _demo_manholes():
+    df = zone_data.get_default_manholes_df()
+    rows = []
+    for _, r in df.iterrows():
+        rows.append({
+            "name": str(r["Name"]),
+            "zone": str(r["Zone"]),
+            "feeder": "",
+            "phase": "",
+            "latitude": float(r["Latitude"]),
+            "longitude": float(r["Longitude"]),
+            "status": "Normal",
+            "last_inspected": "",
+            "health_score": 0.0,
+            "has_joint": False,
+        })
+    return rows
+
+
+def _df_manholes_to_list(df):
+    rows = []
+    for _, r in df.iterrows():
+        rows.append({
+            "name": str(r.get("Name", "")),
+            "zone": str(r.get("Zone", "")),
+            "feeder": str(r.get("Feeder", "")),
+            "phase": str(r.get("Phase", "")),
+            "latitude": float(r.get("Latitude") or 0.0),
+            "longitude": float(r.get("Longitude") or 0.0),
+            "status": str(r.get("Status", "Normal")),
+            "last_inspected": str(r.get("Last Inspected", "")),
+            "health_score": float(r.get("Health Score") or 0.0),
+            "has_joint": bool(r.get("Has Joint") or False),
+        })
+    return rows
+
+
+@app.get("/api/manholes")
+def manholes():
+    if not db.is_connected():
+        return {"manholes": _demo_manholes()}
+    df = db.get_manholes_df()
+    return {"manholes": _df_manholes_to_list(df)}
+
+
+@app.get("/api/zones")
+def zones():
+    return {"zones": zone_data.get_zone_names()}
+
+
+@app.get("/api/topology")
+def topology():
+    if not db.is_connected():
+        demo = _demo_manholes()
+    else:
+        demo = _df_manholes_to_list(db.get_manholes_df())
+
+    nodes, edges = [], []
+    seen = set()
+    for mh in demo:
+        nid = mh["name"]
+        if nid not in seen:
+            seen.add(nid)
+            is_mh = nid.startswith("MH")
+            nodes.append({
+                "id": nid,
+                "label": nid,
+                "zone": mh["zone"],
+                "type": "manhole" if is_mh else "substation",
+                "status": mh["status"],
+                "hi": mh["health_score"],
+            })
+
+    # Build edges: connect nodes in zone order
+    by_zone: dict = {}
+    for n in nodes:
+        by_zone.setdefault(n["zone"], []).append(n["id"])
+    for z, ids in by_zone.items():
+        for i in range(len(ids) - 1):
+            edges.append({"from": ids[i], "to": ids[i + 1], "zone": z})
+
+    return {"nodes": nodes, "edges": edges}

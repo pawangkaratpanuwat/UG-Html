@@ -23,3 +23,37 @@ def test_health_shape():
 def test_root_redirects():
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (301, 302, 307, 308)
+
+
+def test_manholes_returns_list():
+    r = client.get("/api/manholes")
+    assert r.status_code == 200
+    body = r.json()
+    assert "manholes" in body
+    assert isinstance(body["manholes"], list)
+
+
+def test_manholes_shape():
+    r = client.get("/api/manholes")
+    items = r.json()["manholes"]
+    if items:
+        m = items[0]
+        assert "name" in m and "zone" in m and "status" in m
+        assert "latitude" in m and "longitude" in m
+        assert "health_score" in m and "has_joint" in m
+
+
+def test_zones_returns_list():
+    r = client.get("/api/zones")
+    assert r.status_code == 200
+    body = r.json()
+    assert "zones" in body
+    assert "All Zones" in body["zones"]
+
+
+def test_topology_shape():
+    r = client.get("/api/topology")
+    assert r.status_code == 200
+    body = r.json()
+    assert "nodes" in body and "edges" in body
+    assert isinstance(body["nodes"], list)
