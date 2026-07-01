@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Health Index & Risk Assessment — GPSC</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+</head>
+<body>
+<div id="global-spinner"></div>
+<div id="sidebar"></div>
+<main class="main-content">
+  <div class="page-header">
+    <h1>📋 Asset Health Index & Risk Assessment</h1>
+    <p>Evaluate condition scores and map assets on the standard 5×5 Risk Matrix</p>
+  </div>
+
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
+    <label class="form-label" style="margin:0">Zone:</label>
+    <select id="zone-sel" class="form-control" style="max-width:180px" onchange="loadData()"></select>
+  </div>
+
+  <div class="grid-3">
+    <!-- HI Gauge -->
+    <div class="card">
+      <div class="card-title">📈 Overall Health Index</div>
+      <div id="hi-gauge" style="height:200px"></div>
+      <div id="hi-val" style="text-align:center;font-size:28px;font-weight:800;color:var(--primary)"></div>
+    </div>
+
+    <!-- Risk Matrix -->
+    <div class="card">
+      <div class="card-title">⚠️ Risk Matrix (5×5)</div>
+      <div id="risk-matrix"></div>
+    </div>
+
+    <!-- Component Breakdown -->
+    <div class="card">
+      <div class="card-title">📊 Component Health Breakdown</div>
+      <div id="components"></div>
+    </div>
+  </div>
+
+  <!-- Maintenance Priority -->
+  <div class="card">
+    <div class="card-title">🔧 Maintenance Priority (highest first)</div>
+    <div id="priority-list"></div>
+  </div>
+
+  <!-- Weight Configuration -->
+  <div class="card">
+    <div class="card-title">⚖️ Weight Configuration</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <button class="btn btn-primary" id="btn-std" onclick="setWeights('standard')">Standard Weights</button>
+      <button class="btn btn-secondary" id="btn-exp" onclick="setWeights('expert')">Expert Weights</button>
+    </div>
+    <table class="data-table" id="weight-table">
+      <thead><tr><th>Component</th><th>Score</th><th>Weight (%)</th><th>Weighted</th></tr></thead>
+      <tbody id="weight-tbody"></tbody>
+      <tfoot><tr>
+        <td colspan="2" style="font-weight:700">Weighted HI</td>
+        <td id="wt-total" style="font-weight:700">100%</td>
+        <td id="wt-hi" style="font-weight:700;color:var(--primary)"></td>
+      </tr></tfoot>
+    </table>
+  </div>
+
+  <!-- Remaining Life -->
+  <div class="card">
+    <div class="card-title">⏳ Predicted Remaining Life</div>
+    <div style="overflow-x:auto">
+      <table class="data-table">
+        <thead><tr><th>Manhole</th><th>Zone</th><th>Current HI</th><th>Rate/yr</th><th>Remaining (yr)</th><th>Label</th><th>Confidence</th></tr></thead>
+        <tbody id="life-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/api.js"></script>
+<script>
+nav.init('health');
+
+const COMP_NAMES = ['Health Index based on Aging','Feeder Health Index','Cable Health Index','Joint Health Index','Manhole Health Index','Spare Part Availability Index'];
+const STD_WEIGHTS = [16.67,16.67,16.67,16.67,16.67,16.65];
+const EXP_WEIGHTS = [15, 20, 25, 20, 12, 8];
+const RISK_CLASS  = {1:'risk-L',2:'risk-L',3:'risk-M',4:'risk-H',5:'risk-C'};
+const BAND_COLOR  = {'Very Good':'#27ae60','Good':'#2ecc71','Fair':'#f39c12','Poor':'#e67e22','Very Poor':'#e74c3c'};
+
+let _scores = [], _likes = [], _cons = [], _curWeights = [...STD_WEIGHTS];
+let _riskPoints = [];
+
+async function loadData() {
+  const zone = document.getElementById('zone-sel').value || 'All Zones';
+  const [hiData, rmData] = await Promise.all([
+    apiFetch(`/api/health-index?zone=${encodeURIComponent(zone)}`),
+    apiFetch(`/api/risk-matrix?zone=${encodeURIComponent(zone)}`),
+  ]);
+  if (!hiData) return;
+
+  _scores = hiData.components.map(c => c.score);
+  _likes  = hiData.components.map(c => c.likelihood);
+  _cons   = hiData.components.map(c => c.consequence);
+  _riskPoints = rmData?.points || [];
+
+  const hi = hiData.route_hi;
+  document.getElementById('hi-val').textContent = `${hi}%`;
+  Plotly.newPlot('hi-gauge', [{
+    type:'indicator', mode:'gauge+number',
+    value: hi,
+    gauge:{ axis:{range:[0,100]}, bar:{color: hi>=80?'#27ae60':hi>=50?'#f39c12':'#e74c3c'},
+      steps:[{range:[0,50],color:'#fdecea'},{range:[50,80],color:'#fff9e6'},{range:[80,100],color:'#e8f8f0'}] }
+  }], {margin:{t:20,b:10,l:30,r:30},height:200},{displayModeBar:false});
+
+  renderRiskMatrix();
+  renderComponents(hiData.components);
+  renderWeights();
+  renderPriority(hiData.components);
+  renderLife(hiData.remaining_life||[]);
+}
+
+function renderRiskMatrix() {
+  const counts = {};
+  _riskPoints.forEach(p => { const k=`${p.likelihood}_${p.consequence}`; counts[k]=(counts[k]||0)+1; });
+  let html='<table class="risk-matrix"><thead><tr><th></th>';
+  for(let c=1;c<=5;c++) html+=`<th>${c}</th>`;
+  html+='</tr></thead><tbody>';
+  for(let l=5;l>=1;l--){
+    html+=`<tr><td style="font-size:11px;font-weight:600;color:var(--muted);padding:4px">${l}</td>`;
+    for(let c=1;c<=5;c++){
+      const r=Math.max(l,c); const cnt=counts[`${l}_${c}`]||'';
+      html+=`<td class="risk-cell ${RISK_CLASS[r]}">${cnt}</td>`;
+    }
+    html+='</tr>';
+  }
+  html+='</tbody></table>';
+  document.getElementById('risk-matrix').innerHTML = html;
+}
+
+function renderComponents(comps) {
+  const el = document.getElementById('components');
+  el.innerHTML = comps.map(c => {
+    const col = c.score>=80?'var(--normal)':c.score>=50?'var(--monitor)':'var(--abnormal)';
+    const band = c.score>=85?'Very Good':c.score>=70?'Good':c.score>=50?'Fair':c.score>=30?'Poor':'Very Poor';
+    return `<div style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
+        <span>${c.name}</span>
+        <span style="font-weight:700;color:${col}">${c.score.toFixed(1)}% · ${band}</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${c.score}%;background:${col}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderWeights() {
+  const tbody = document.getElementById('weight-tbody');
+  tbody.innerHTML = '';
+  let wtTotal = 0, hiTotal = 0;
+  _scores.forEach((s, i) => {
+    const w = _curWeights[i];
+    wtTotal += w;
+    hiTotal += s * w / 100;
+    tbody.innerHTML += `<tr>
+      <td>${COMP_NAMES[i]}</td>
+      <td>${s.toFixed(1)}</td>
+      <td><input type="number" value="${w.toFixed(2)}" step="0.01" min="0" max="100" class="form-control" style="width:80px" oninput="onWeightInput(${i},this.value)"></td>
+      <td>${(s*w/100).toFixed(1)}</td>
+    </tr>`;
+  });
+  document.getElementById('wt-total').textContent = `${wtTotal.toFixed(1)}%`;
+  document.getElementById('wt-hi').textContent = `${hiTotal.toFixed(1)}%`;
+}
+
+function onWeightInput(i, val) {
+  _curWeights[i] = parseFloat(val)||0;
+  renderWeights();
+}
+
+function setWeights(mode) {
+  _curWeights = mode==='expert' ? [...EXP_WEIGHTS] : [...STD_WEIGHTS];
+  document.getElementById('btn-std').className = 'btn ' + (mode==='standard'?'btn-primary':'btn-secondary');
+  document.getElementById('btn-exp').className = 'btn ' + (mode==='expert'?'btn-primary':'btn-secondary');
+  renderWeights();
+}
+
+function renderPriority(comps) {
+  const sorted = comps.map((c,i)=>({...c,idx:i})).sort((a,b)=>(100-a.score)*a.consequence-(100-b.score)*b.consequence).reverse();
+  document.getElementById('priority-list').innerHTML = sorted.map((c,rank)=>{
+    const priority = ((100-c.score)*c.consequence).toFixed(0);
+    const col=c.score>=80?'var(--normal)':c.score>=50?'var(--monitor)':'var(--abnormal)';
+    return `<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div style="width:24px;height:24px;border-radius:50%;background:${col};color:${c.score<50?'#fff':'#fff'};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">${rank+1}</div>
+      <div style="flex:1;font-size:13px">${c.name}</div>
+      <div class="progress-bar" style="flex:1"><div class="progress-fill" style="width:${Math.min(100,priority/5)}%;background:${col}"></div></div>
+      <div style="font-weight:700;font-size:13px;color:${col};width:40px;text-align:right">${priority}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderLife(life) {
+  const tbody = document.getElementById('life-tbody');
+  if (!life.length) { tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">No data — connect a database to see remaining-life predictions.</td></tr>'; return; }
+  tbody.innerHTML = life.slice(0,20).map(r=>{
+    const yr = r.remaining_years!=null ? r.remaining_years.toFixed(1):'—';
+    const col = r.remaining_years!=null&&r.remaining_years<1?'var(--abnormal)':r.remaining_years!=null&&r.remaining_years<3?'var(--monitor)':'var(--normal)';
+    return `<tr>
+      <td><strong>${r.manhole}</strong></td>
+      <td>${r.zone||'—'}</td>
+      <td>${r.current_hi?.toFixed(1)||'—'}%</td>
+      <td>${r.rate_per_year?.toFixed(2)||'—'}</td>
+      <td style="font-weight:700;color:${col}">${yr}</td>
+      <td>${r.label||'—'}</td>
+      <td>${r.confidence||'—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function init() {
+  const zd = await apiFetch('/api/zones');
+  if (zd) {
+    const sel = document.getElementById('zone-sel');
+    zd.zones.forEach(z => sel.innerHTML += `<option value="${z}">${z}</option>`);
+  }
+  await loadData();
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
