@@ -259,7 +259,12 @@ async function init() {
   const zd = await apiFetch('/api/zones');
   if (zd) {
     const sel = document.getElementById('zone-sel');
-    zd.zones.forEach(z => sel.innerHTML += `<option value="${z}">${z}</option>`);
+    zd.zones.forEach(z => {
+      const opt = document.createElement('option');
+      opt.value = z;
+      opt.textContent = z;
+      sel.appendChild(opt);
+    });
   }
   await loadData();
 }

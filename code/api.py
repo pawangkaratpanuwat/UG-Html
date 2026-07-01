@@ -287,7 +287,7 @@ def health_index(zone: Optional[str] = "All Zones"):
         "components": components,
         "route_hi": route_hi,
         "remaining_life": life,
-        "total_assets": result.get("total") or len([s for s in scores if s > 0]),
+        "total_assets": result.get("total") or 0,
     }
 
 

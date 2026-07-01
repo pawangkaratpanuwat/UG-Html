@@ -53,7 +53,12 @@ async function init() {
 
   const zones = [...new Set(_nodes.map(n => n.zone))].sort();
   const zf = document.getElementById('zone-filter');
-  zones.forEach(z => zf.innerHTML += `<option value="${z}">${z}</option>`);
+  zones.forEach(z => {
+    const opt = document.createElement('option');
+    opt.value = z;
+    opt.textContent = z;
+    zf.appendChild(opt);
+  });
   render();
 }
 
