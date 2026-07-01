@@ -1,6 +1,6 @@
 import os, sys
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -118,3 +118,51 @@ def topology():
             edges.append({"from": ids[i], "to": ids[i + 1], "zone": z})
 
     return {"nodes": nodes, "edges": edges}
+
+
+@app.get("/api/inspections")
+def inspections():
+    if not db.is_connected():
+        return {"inspections": []}
+    df = db.get_inspections_df()
+    if df.empty:
+        return {"inspections": []}
+    df = df.fillna("")
+    records = []
+    for _, r in df.iterrows():
+        row = {}
+        for k, v in r.items():
+            if hasattr(v, "item"):
+                v = v.item()
+            row[str(k)] = str(v) if not isinstance(v, (int, float, bool)) else v
+        records.append(row)
+    return {"inspections": records}
+
+
+@app.get("/api/inspections/{inspection_id}")
+def inspection_by_id(inspection_id: int):
+    if not db.is_connected():
+        return {}
+    rec = db.load_inspection(inspection_id)
+    if not rec:
+        return {}
+    cleaned = {}
+    for k, v in rec.items():
+        cleaned[str(k)] = str(v) if v is not None and not isinstance(v, (int, float, bool)) else v
+    return cleaned
+
+
+@app.post("/api/inspections")
+def save_inspection(data: dict = Body(...)):
+    if not db.is_connected():
+        return {"ok": False, "error": "No database connection"}
+    ok = db.save_inspection(data)
+    return {"ok": bool(ok)}
+
+
+@app.delete("/api/inspections/{inspection_id}")
+def delete_inspection(inspection_id: int):
+    if not db.is_connected():
+        return {"ok": False, "error": "No database connection"}
+    ok = db.delete_inspection(inspection_id)
+    return {"ok": bool(ok)}

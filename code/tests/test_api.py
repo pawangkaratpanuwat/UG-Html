@@ -58,3 +58,29 @@ def test_topology_shape():
     assert "nodes" in body and "edges" in body
     assert isinstance(body["nodes"], list)
     assert isinstance(body["edges"], list)
+
+
+def test_inspections_returns_list():
+    r = client.get("/api/inspections")
+    assert r.status_code == 200
+    body = r.json()
+    assert "inspections" in body
+    assert isinstance(body["inspections"], list)
+
+
+def test_inspections_by_id_404_when_no_db():
+    r = client.get("/api/inspections/999")
+    # No DB → empty response, not a server error
+    assert r.status_code in (200, 404)
+
+
+def test_delete_inspection_no_db_returns_ok_false():
+    r = client.delete("/api/inspections/1")
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+
+
+def test_save_inspection_no_db_returns_ok_false():
+    r = client.post("/api/inspections", json={"manhole_name": "MH-1-001", "zone": "Zone 1"})
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
