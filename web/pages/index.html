@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Overview — GPSC</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+</head>
+<body>
+<div id="global-spinner"></div>
+<div id="sidebar"></div>
+<main class="main-content">
+  <div class="page-header">
+    <h1>UNDERGROUND CABLE ROUTE FEEDER SUMMARY — 115 kV</h1>
+    <p>Global Power Synergy Public Company Limited (GPSC) · <span id="hdr-date"></span></p>
+  </div>
+
+  <!-- KPI row -->
+  <div class="kpi-row" id="kpi-row">
+    <div class="kpi-card"><span class="kpi-icon">🔵</span><div><div class="kpi-value" id="kpi-manholes">—</div><div class="kpi-label">Manholes</div></div></div>
+    <div class="kpi-card"><span class="kpi-icon">🔗</span><div><div class="kpi-value" id="kpi-joints">—</div><div class="kpi-label">Joints</div></div></div>
+    <div class="kpi-card"><span class="kpi-icon">🔴</span><div><div class="kpi-value" id="kpi-critical" style="color:var(--abnormal)">—</div><div class="kpi-label">Critical</div></div></div>
+    <div class="kpi-card"><span class="kpi-icon">🟠</span><div><div class="kpi-value" id="kpi-warning" style="color:var(--monitor)">—</div><div class="kpi-label">Warning</div></div></div>
+    <div class="kpi-card"><span class="kpi-icon">🟢</span><div><div class="kpi-value" id="kpi-normal" style="color:var(--normal)">—</div><div class="kpi-label">Normal</div></div></div>
+  </div>
+
+  <div class="grid-3">
+    <!-- Route Health Index -->
+    <div class="card">
+      <div class="card-title">📈 Route Health Index</div>
+      <div id="gauge-chart" style="height:200px"></div>
+      <div style="text-align:center;font-size:13px;color:var(--muted)" id="hi-band"></div>
+    </div>
+
+    <!-- Risk Matrix -->
+    <div class="card">
+      <div class="card-title">⚠️ Risk Matrix (5×5)</div>
+      <div id="risk-matrix-container"></div>
+    </div>
+
+    <!-- Phase Health -->
+    <div class="card">
+      <div class="card-title">📋 Phase Health Summary</div>
+      <table class="data-table" id="phase-table">
+        <thead><tr><th>Phase</th><th>Health</th><th>Risk</th><th>Trend</th></tr></thead>
+        <tbody id="phase-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- End of life banner -->
+  <div class="card" id="eol-banner" style="display:none;background:#fff3cd;border-left:4px solid var(--monitor)">
+    <div style="font-size:13px">🔔 <strong>Soonest Predicted End of Life:</strong>
+      <span id="eol-text" style="color:var(--abnormal);font-weight:700"></span>
+    </div>
+  </div>
+
+  <!-- Mini Map -->
+  <div class="card">
+    <div class="card-title">🗺️ Manhole GPS Mapping</div>
+    <div id="mini-map" style="height:320px;border-radius:8px"></div>
+  </div>
+</main>
+
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/api.js"></script>
+<script>
+nav.init('overview');
+document.getElementById('hdr-date').textContent = new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).toUpperCase();
+
+const STATUS_COLOR = {Normal:'#27ae60', Monitor:'#f39c12', Abnormal:'#e74c3c'};
+const RISK_COLORS = {1:'#27ae60',2:'#2ecc71',3:'#f39c12',4:'#e67e22',5:'#e74c3c'};
+const RISK_LABEL  = {1:'L',2:'L',3:'M',4:'H',5:'C'};
+const RISK_CLASS  = {1:'risk-L',2:'risk-L',3:'risk-M',4:'risk-H',5:'risk-C'};
+
+async function init() {
+  const data = await apiFetch('/api/overview');
+  if (!data) return;
+
+  // KPIs
+  const k = data.kpis || {};
+  document.getElementById('kpi-manholes').textContent = k.manholes;
+  document.getElementById('kpi-joints').textContent   = k.joints;
+  document.getElementById('kpi-critical').textContent = k.critical;
+  document.getElementById('kpi-warning').textContent  = k.warning;
+  document.getElementById('kpi-normal').textContent   = k.normal;
+
+  // Gauge
+  const hi = data.route_hi;
+  document.getElementById('hi-band').textContent = `${hi}% — ${data.route_hi_band}`;
+  Plotly.newPlot('gauge-chart', [{
+    type:'indicator', mode:'gauge+number',
+    value: hi,
+    gauge:{ axis:{range:[0,100]},
+      bar:{color: hi>=80?'#27ae60':hi>=50?'#f39c12':'#e74c3c'},
+      steps:[{range:[0,50],color:'#fdecea'},{range:[50,80],color:'#fff9e6'},{range:[80,100],color:'#e8f8f0'}] }
+  }], {margin:{t:20,b:20,l:30,r:30},height:200}, {displayModeBar:false});
+
+  // Risk Matrix
+  const pts = data.risk_points || [];
+  const counts = {};
+  pts.forEach(p => { const k=`${p.likelihood}_${p.consequence}`; counts[k]=(counts[k]||0)+1; });
+  let html = '<table class="risk-matrix"><thead><tr><th></th>';
+  for(let c=1;c<=5;c++) html+=`<th>${c}</th>`;
+  html+='</tr></thead><tbody>';
+  for(let l=5;l>=1;l--){
+    html+=`<tr><td style="font-size:11px;font-weight:600;color:var(--muted);padding:4px 6px">${l}</td>`;
+    for(let c=1;c<=5;c++){
+      const risk=Math.max(l,c); const cnt=counts[`${l}_${c}`]||'';
+      html+=`<td class="risk-cell ${RISK_CLASS[risk]}">${cnt}</td>`;
+    }
+    html+='</tr>';
+  }
+  html+='<tr><td></td><td colspan="5" style="font-size:10px;color:var(--muted);padding-top:4px;text-align:center">Consequence →</td></tr>';
+  html+='</tbody></table>';
+  document.getElementById('risk-matrix-container').innerHTML = html;
+
+  // Phase table
+  const tbody = document.getElementById('phase-tbody');
+  (data.phase_health||[]).forEach(p=>{
+    const rc = p.risk==='LOW'?'badge-good':p.risk==='MEDIUM'?'badge-monitor':'badge-abnormal';
+    tbody.innerHTML+=`<tr>
+      <td><strong>${p.phase}</strong></td>
+      <td>${(p.health ?? 0).toFixed(1)}%</td>
+      <td><span class="badge ${rc}">${p.risk}</span></td>
+      <td>${p.trend}</td>
+    </tr>`;
+  });
+
+  // EOL Banner
+  const eol = data.end_of_life;
+  if(eol){
+    document.getElementById('eol-banner').style.display='block';
+    document.getElementById('eol-text').textContent =
+      `${eol.manhole} (${eol.zone}) — ~${eol.remaining_years?.toFixed(1)||'?'} yr  HI ${eol.hi?.toFixed(1)||'?'}  ${eol.confidence||''} confidence`;
+  }
+
+  // Mini map
+  const mhData = await apiFetch('/api/manholes');
+  if(mhData){
+    const map = L.map('mini-map').setView([12.685,101.135],12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);
+    mhData.manholes.forEach(m=>{
+      if (m.latitude == null || m.longitude == null || (m.latitude === 0 && m.longitude === 0)) return;
+      const col=STATUS_COLOR[m.status]||'#27ae60';
+      const icon=L.divIcon({html:`<div style="width:12px;height:12px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)"></div>`,className:'',iconAnchor:[6,6]});
+      L.marker([m.latitude,m.longitude],{icon}).bindPopup(`<b>${m.name}</b><br>${m.zone}<br>HI: ${(m.health_score??0).toFixed(1)}%`).addTo(map);
+    });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

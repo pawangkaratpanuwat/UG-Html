@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Manhole GPS Mapping — GPSC</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <style>
+    #map-wrap { display: flex; gap: 16px; height: calc(100vh - 180px); }
+    #map { flex: 1; border-radius: 10px; }
+    #map-sidebar { width: 260px; flex-shrink: 0; overflow-y: auto; }
+  </style>
+</head>
+<body>
+<div id="global-spinner"></div>
+<div id="sidebar"></div>
+<main class="main-content">
+  <div class="page-header">
+    <h1>🗺️ Underground Cable Network Map</h1>
+    <p>GPS positions of all manholes and cable routes by zone</p>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+    <div id="map-sidebar">
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-title">🔍 Find Manhole</div>
+        <input type="text" id="mh-search" class="form-control" placeholder="Search by name..." oninput="filterPins()">
+      </div>
+      <div class="card">
+        <div class="card-title">⚙️ Zone Filter</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="btn btn-primary" style="padding:4px 10px;font-size:11px" onclick="setAllZones(true)">All</button>
+          <button class="btn btn-secondary" style="padding:4px 10px;font-size:11px" onclick="setAllZones(false)">Clear</button>
+        </div>
+        <div id="zone-chips"></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="card-title">Legend</div>
+        <div style="font-size:12px;line-height:1.9">
+          <span style="color:#27ae60">●</span> Normal &nbsp;
+          <span style="color:#f39c12">●</span> Monitor &nbsp;
+          <span style="color:#e74c3c">●</span> Abnormal
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/api.js"></script>
+<script>
+nav.init('map');
+
+const STATUS_COLOR = { Normal:'#27ae60', Monitor:'#f39c12', Abnormal:'#e74c3c' };
+const ZONE_COLORS  = ['#e74c3c','#3498db','#f39c12','#9b59b6','#1abc9c','#e67e22','#34495e','#27ae60','#c0392b'];
+
+let _map, _markers = [], _jointMarkers = [], _allMH = [], _activeZones = new Set();
+const _polylines = new Map();
+
+function makePinIcon(color) {
+  return L.divIcon({
+    html: `<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>`,
+    className: '', iconAnchor: [7, 7]
+  });
+}
+
+function buildPopup(m) {
+  const col = STATUS_COLOR[m.status] || '#27ae60';
+  return `<div style="font-size:12px;min-width:160px">
+    <div style="font-weight:800;font-size:13px;margin-bottom:6px">${m.name}</div>
+    <div><span style="background:${col};color:${m.status==='Monitor'?'#000':'#fff'};padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700">${m.status}</span></div>
+    <div style="margin-top:8px;line-height:1.8;color:#555">
+      Zone: ${m.zone}<br>
+      HI: ${m.health_score?.toFixed(1)||'—'}%<br>
+      Last: ${m.last_inspected||'—'}
+    </div>
+    <div style="margin-top:6px;font-size:11px"><b>Phase A:</b> ${m.phase_a||m.phase||'—'} &nbsp; <b>B:</b> ${m.phase_b||'—'} &nbsp; <b>C:</b> ${m.phase_c||'—'}</div>
+  </div>`;
+}
+
+let _byZone = {};
+
+function rebuildPolylines() {
+  _polylines.forEach(pl => _map.removeLayer(pl));
+  _polylines.clear();
+  const zoneList = [...new Set(_allMH.map(m => m.zone))].sort();
+  zoneList.forEach((z, i) => {
+    if (!_activeZones.has(z)) return;
+    const latlngs = (_byZone[z]||[]).filter(p => p.lat !== 0 || p.lng !== 0);
+    if (latlngs.length < 2) return;
+    const pl = L.polyline(latlngs, { color: ZONE_COLORS[i%ZONE_COLORS.length], weight: 2, opacity: 0.6 }).addTo(_map);
+    _polylines.set(z, pl);
+  });
+}
+
+function renderPins() {
+  _markers.forEach(([m, marker]) => {
+    const q = document.getElementById('mh-search').value.toLowerCase();
+    const inZone = _activeZones.size === 0 || _activeZones.has(m.zone);
+    const inSearch = !q || m.name.toLowerCase().includes(q);
+    if (inZone && inSearch) marker.addTo(_map);
+    else _map.removeLayer(marker);
+  });
+  _jointMarkers.forEach(j => _map.removeLayer(j.marker));
+  const searchVal = (document.getElementById('mh-search')?.value || '').toLowerCase();
+  _jointMarkers.forEach(j => {
+    if (!_activeZones.has(j.zone)) return;
+    if (searchVal && !j.name.toLowerCase().includes(searchVal)) return;
+    j.marker.addTo(_map);
+  });
+  rebuildPolylines();
+}
+
+function filterPins() { renderPins(); }
+function setAllZones(val) {
+  if (val) { _allMH.forEach(m => _activeZones.add(m.zone)); }
+  else _activeZones.clear();
+  document.querySelectorAll('.zone-chip').forEach(c => c.classList.toggle('btn-primary', val));
+  document.querySelectorAll('.zone-chip').forEach(c => c.classList.toggle('btn-secondary', !val));
+  renderPins();
+}
+
+async function init() {
+  _map = L.map('map').setView([12.685, 101.135], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(_map);
+
+  const data = await apiFetch('/api/manholes');
+  if (!data) return;
+  _allMH = (data && data.manholes) ? data.manholes : [];
+
+  const zones = [...new Set(_allMH.map(m => m.zone))].sort();
+  zones.forEach(z => _activeZones.add(z));
+
+  const chips = document.getElementById('zone-chips');
+  zones.forEach((z, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-primary zone-chip';
+    btn.style.cssText = `padding:3px 9px;font-size:11px;margin:2px;background:${ZONE_COLORS[i%ZONE_COLORS.length]}`;
+    btn.textContent = z;
+    btn.onclick = () => {
+      if (_activeZones.has(z)) { _activeZones.delete(z); btn.classList.replace('btn-primary','btn-secondary'); btn.style.background=''; }
+      else { _activeZones.add(z); btn.classList.replace('btn-secondary','btn-primary'); btn.style.background=ZONE_COLORS[i%ZONE_COLORS.length]; }
+      renderPins();
+    };
+    chips.appendChild(btn);
+  });
+
+  // Build route data per zone (zone-togglable via rebuildPolylines)
+  _byZone = {};
+  _allMH.forEach(m => {
+    if (!(m.latitude === 0 && m.longitude === 0))
+      (_byZone[m.zone] = _byZone[m.zone]||[]).push({ lat: m.latitude, lng: m.longitude });
+  });
+  rebuildPolylines();
+
+  // Place markers
+  _allMH.forEach(m => {
+    if (m.latitude === 0 && m.longitude === 0) return;
+    const col = STATUS_COLOR[m.status] || '#27ae60';
+    const marker = L.marker([m.latitude, m.longitude], { icon: makePinIcon(col) }).bindPopup(buildPopup(m));
+    _markers.push([m, marker]);
+    marker.addTo(_map);
+    if (m.has_joint) {
+      const starIcon = L.divIcon({
+        html: `<div style="color:${col};font-size:18px;line-height:1;text-shadow:0 0 2px #fff">★</div>`,
+        className: '',
+        iconAnchor: [9, 9]
+      });
+      const jm = L.marker([m.latitude, m.longitude], { icon: starIcon, zIndexOffset: 1000 });
+      _jointMarkers.push({ marker: jm, zone: m.zone, name: m.name });
+    }
+  });
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

@@ -11,3 +11,7 @@ graphviz==0.21
 mysql-connector-python==9.7.0
 psycopg2-binary==2.9.12
 python-dotenv==1.2.2
+fastapi==0.115.12
+uvicorn[standard]==0.34.3
+python-multipart==0.0.20
+httpx==0.28.1
