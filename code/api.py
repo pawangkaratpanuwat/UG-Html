@@ -41,12 +41,12 @@ def _demo_manholes():
     rows = []
     for _, r in df.iterrows():
         rows.append({
-            "name": str(r["Name"]),
-            "zone": str(r["Zone"]),
+            "name": str(r.get("Name", "")),
+            "zone": str(r.get("Zone", "")),
             "feeder": "",
             "phase": "",
-            "latitude": float(r["Latitude"]),
-            "longitude": float(r["Longitude"]),
+            "latitude": float(r.get("Latitude") or 0.0),
+            "longitude": float(r.get("Longitude") or 0.0),
             "status": "Normal",
             "last_inspected": "",
             "health_score": 0.0,
@@ -99,7 +99,7 @@ def topology():
         nid = mh["name"]
         if nid not in seen:
             seen.add(nid)
-            is_mh = nid.startswith("MH")
+            is_mh = nid.startswith("MH-")
             nodes.append({
                 "id": nid,
                 "label": nid,

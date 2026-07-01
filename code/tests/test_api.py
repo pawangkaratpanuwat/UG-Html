@@ -36,11 +36,11 @@ def test_manholes_returns_list():
 def test_manholes_shape():
     r = client.get("/api/manholes")
     items = r.json()["manholes"]
-    if items:
-        m = items[0]
-        assert "name" in m and "zone" in m and "status" in m
-        assert "latitude" in m and "longitude" in m
-        assert "health_score" in m and "has_joint" in m
+    assert len(items) > 0
+    m = items[0]
+    assert "name" in m and "zone" in m and "status" in m
+    assert "latitude" in m and "longitude" in m
+    assert "health_score" in m and "has_joint" in m
 
 
 def test_zones_returns_list():
@@ -57,3 +57,4 @@ def test_topology_shape():
     body = r.json()
     assert "nodes" in body and "edges" in body
     assert isinstance(body["nodes"], list)
+    assert isinstance(body["edges"], list)
