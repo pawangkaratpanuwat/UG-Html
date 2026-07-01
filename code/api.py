@@ -76,10 +76,7 @@ def _df_manholes_to_list(df):
     return rows
 
 
-_STATUS_COLOR = {"Normal": "#27ae60", "Monitor": "#f39c12", "Abnormal": "#e74c3c"}
 _RISK_LABEL = {1: "LOW", 2: "LOW", 3: "MEDIUM", 4: "HIGH", 5: "CRITICAL"}
-
-PHASE_RISK_THRESHOLDS = {"CRITICAL": 5, "HIGH": 4, "MEDIUM": 3, "LOW": 2}
 
 _COMPONENT_NAMES = [
     "Health Index based on Aging",
@@ -205,7 +202,7 @@ def topology():
         by_zone.setdefault(n["zone"], []).append(n["id"])
     for z, ids in by_zone.items():
         for i in range(len(ids) - 1):
-            edges.append({"from": ids[i], "to": ids[i + 1], "zone": z})
+            edges.append({"source": ids[i], "target": ids[i + 1], "zone": z})
 
     return {"nodes": nodes, "edges": edges}
 
@@ -290,7 +287,7 @@ def health_index(zone: Optional[str] = "All Zones"):
         "components": components,
         "route_hi": route_hi,
         "remaining_life": life,
-        "total_assets": result.get("total", 0),
+        "total_assets": result.get("total") or len([s for s in scores if s > 0]),
     }
 
 

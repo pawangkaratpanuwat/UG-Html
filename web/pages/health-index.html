@@ -214,9 +214,22 @@ function showRiskCell(likelihood, consequence) {
   if (!pts.length) {
     body.innerHTML = '<p style="color:var(--muted);padding:8px">No manholes in this cell.</p>';
   } else {
-    body.innerHTML = '<table class="data-table"><thead><tr><th>Name</th><th>Zone</th><th>HI</th><th>Band</th></tr></thead><tbody>' +
-      pts.map(p => `<tr><td>${p.name||'—'}</td><td>${p.zone||'—'}</td><td>${(p.hi??0).toFixed(1)}</td><td>${p.band||'—'}</td></tr>`).join('') +
-      '</tbody></table>';
+    const table = document.createElement('table');
+    table.className = 'data-table';
+    table.innerHTML = '<thead><tr><th>Name</th><th>Zone</th><th>HI</th><th>Band</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    pts.forEach(p => {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td'); tdName.textContent = p.name || '—';
+      const tdZone = document.createElement('td'); tdZone.textContent = p.zone || '—';
+      const tdHi   = document.createElement('td'); tdHi.textContent   = (p.hi ?? 0).toFixed(1);
+      const tdBand = document.createElement('td'); tdBand.textContent = p.band || '—';
+      tr.appendChild(tdName); tr.appendChild(tdZone); tr.appendChild(tdHi); tr.appendChild(tdBand);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    body.innerHTML = '';
+    body.appendChild(table);
   }
   document.getElementById('risk-modal-overlay').classList.add('open');
 }

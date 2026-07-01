@@ -143,7 +143,7 @@ async function init() {
     const map = L.map('mini-map').setView([12.685,101.135],12);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);
     mhData.manholes.forEach(m=>{
-      if(!m.latitude||!m.longitude) return;
+      if (m.latitude == null || m.longitude == null || (m.latitude === 0 && m.longitude === 0)) return;
       const col=STATUS_COLOR[m.status]||'#27ae60';
       const icon=L.divIcon({html:`<div style="width:12px;height:12px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)"></div>`,className:'',iconAnchor:[6,6]});
       L.marker([m.latitude,m.longitude],{icon}).bindPopup(`<b>${m.name}</b><br>${m.zone}<br>HI: ${(m.health_score??0).toFixed(1)}%`).addTo(map);

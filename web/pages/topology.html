@@ -106,15 +106,40 @@ function showDetail(id) {
   if (!n) return;
   const col = STATUS_COLOR[n.status] || '#27ae60';
   document.getElementById('node-detail').style.display = 'block';
-  document.getElementById('node-detail-content').innerHTML = `
-    <div style="margin-bottom:8px"><strong>${n.label}</strong></div>
-    <div style="font-size:12px;line-height:2;color:#555">
-      Zone: ${n.zone}<br>
-      Type: ${n.type}<br>
-      HI: ${n.hi?.toFixed(1)||'—'}%<br>
-      Status: <span style="background:${col};color:${n.status==='Monitor'?'#000':'#fff'};padding:1px 8px;border-radius:10px;font-size:10px;font-weight:700">${n.status}</span><br>
-      Last Inspection: ${n.last_inspection || n.last_inspected || '—'}
-    </div>`;
+  const content = document.getElementById('node-detail-content');
+  content.innerHTML = '';
+
+  const titleDiv = document.createElement('div');
+  titleDiv.style.marginBottom = '8px';
+  const strong = document.createElement('strong');
+  strong.textContent = n.label;
+  titleDiv.appendChild(strong);
+  content.appendChild(titleDiv);
+
+  const infoDiv = document.createElement('div');
+  infoDiv.style.cssText = 'font-size:12px;line-height:2;color:#555';
+
+  const zoneText = document.createTextNode('Zone: ');
+  const zoneVal  = document.createTextNode(n.zone);
+  const br1 = document.createElement('br');
+  const typeText = document.createTextNode('Type: ');
+  const typeVal  = document.createTextNode(n.type);
+  const br2 = document.createElement('br');
+  const hiText   = document.createTextNode(`HI: ${n.hi?.toFixed(1) || '—'}%`);
+  const br3 = document.createElement('br');
+  const statusLabel = document.createTextNode('Status: ');
+  const statusBadge = document.createElement('span');
+  statusBadge.style.cssText = `background:${col};color:${n.status==='Monitor'?'#000':'#fff'};padding:1px 8px;border-radius:10px;font-size:10px;font-weight:700`;
+  statusBadge.textContent = n.status;
+  const br4 = document.createElement('br');
+  const lastInspText = document.createTextNode(`Last Inspection: ${n.last_inspection || n.last_inspected || '—'}`);
+
+  infoDiv.appendChild(zoneText); infoDiv.appendChild(zoneVal); infoDiv.appendChild(br1);
+  infoDiv.appendChild(typeText); infoDiv.appendChild(typeVal); infoDiv.appendChild(br2);
+  infoDiv.appendChild(hiText);   infoDiv.appendChild(br3);
+  infoDiv.appendChild(statusLabel); infoDiv.appendChild(statusBadge); infoDiv.appendChild(br4);
+  infoDiv.appendChild(lastInspText);
+  content.appendChild(infoDiv);
 }
 document.addEventListener('DOMContentLoaded', init);
 </script>

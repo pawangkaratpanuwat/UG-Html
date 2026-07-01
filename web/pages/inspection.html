@@ -144,14 +144,22 @@ function switchTab(id, btn) {
   btn.classList.add('active');
 }
 
+function makeOption(value, text) {
+  const opt = document.createElement('option');
+  opt.value = value;
+  opt.textContent = text;
+  return opt;
+}
+
 function onZoneChange() {
   const zone = document.getElementById('sel-zone').value;
   const manholes = zone === 'All Zones'
     ? _allManholes.map(m => m.name || m)
     : _allManholes.filter(m => (m.zone || m) === zone).map(m => m.name || m);
   const sel = document.getElementById('sel-manhole');
-  sel.innerHTML = '<option value="">— Select Manhole —</option>' +
-    manholes.map(m => `<option value="${m}">${m}</option>`).join('');
+  sel.innerHTML = '';
+  sel.appendChild(makeOption('', '— Select Manhole —'));
+  manholes.forEach(m => sel.appendChild(makeOption(m, m)));
 }
 
 async function loadPast() {
@@ -222,7 +230,11 @@ async function saveInspection() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const result = await res.json();
-    alert(`Saved! Inspection ID: ${result.id}`);
+    if (result.ok) {
+      alert('Inspection saved successfully.');
+    } else {
+      alert('Save failed — check database connection.');
+    }
   } catch(e) {
     const t = document.createElement('div');
     t.className = 'error-toast';
@@ -237,7 +249,8 @@ async function init() {
   if (!zd) return;
   _zonesData = zd.zones || [];
   const zoneSel = document.getElementById('sel-zone');
-  zoneSel.innerHTML = _zonesData.map(z => `<option value="${z.name || z}">${z.name || z}</option>`).join('');
+  zoneSel.innerHTML = '';
+  _zonesData.forEach(z => zoneSel.appendChild(makeOption(z.name || z, z.name || z)));
 
   const mhd = await apiFetch('/api/manholes');
   _allManholes = (mhd && mhd.manholes) ? mhd.manholes : [];
@@ -248,7 +261,7 @@ async function init() {
   if (insp?.inspections?.length) {
     const pastSel = document.getElementById('sel-past');
     insp.inspections.forEach(r => {
-      pastSel.innerHTML += `<option value="${r.id}">${r.manhole_name} — ${r.inspect_date}</option>`;
+      pastSel.appendChild(makeOption(r.id, `${r.manhole_name} — ${r.inspect_date}`));
     });
   }
 
