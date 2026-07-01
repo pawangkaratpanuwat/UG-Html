@@ -57,6 +57,7 @@ const STATUS_COLOR = { Normal:'#27ae60', Monitor:'#f39c12', Abnormal:'#e74c3c' }
 const ZONE_COLORS  = ['#e74c3c','#3498db','#f39c12','#9b59b6','#1abc9c','#e67e22','#34495e','#27ae60','#c0392b'];
 
 let _map, _markers = [], _allMH = [], _activeZones = new Set();
+const _polylines = new Map();
 
 function makePinIcon(color) {
   return L.divIcon({
@@ -75,7 +76,23 @@ function buildPopup(m) {
       HI: ${m.health_score?.toFixed(1)||'—'}%<br>
       Last: ${m.last_inspected||'—'}
     </div>
+    <div style="margin-top:6px;font-size:11px"><b>Phase A:</b> ${m.phase_a||m.phase||'—'} &nbsp; <b>B:</b> ${m.phase_b||'—'} &nbsp; <b>C:</b> ${m.phase_c||'—'}</div>
   </div>`;
+}
+
+let _byZone = {};
+
+function rebuildPolylines() {
+  _polylines.forEach(pl => _map.removeLayer(pl));
+  _polylines.clear();
+  const zoneList = [...new Set(_allMH.map(m => m.zone))].sort();
+  zoneList.forEach((z, i) => {
+    if (!_activeZones.has(z)) return;
+    const latlngs = (_byZone[z]||[]).filter(p => p.lat !== 0 || p.lng !== 0);
+    if (latlngs.length < 2) return;
+    const pl = L.polyline(latlngs, { color: ZONE_COLORS[i%ZONE_COLORS.length], weight: 2, opacity: 0.6 }).addTo(_map);
+    _polylines.set(z, pl);
+  });
 }
 
 function renderPins() {
@@ -86,6 +103,7 @@ function renderPins() {
     if (inZone && inSearch) marker.addTo(_map);
     else _map.removeLayer(marker);
   });
+  rebuildPolylines();
 }
 
 function filterPins() { renderPins(); }
@@ -103,7 +121,7 @@ async function init() {
 
   const data = await apiFetch('/api/manholes');
   if (!data) return;
-  _allMH = data.manholes;
+  _allMH = (data && data.manholes) ? data.manholes : [];
 
   const zones = [...new Set(_allMH.map(m => m.zone))].sort();
   zones.forEach(z => _activeZones.add(z));
@@ -122,21 +140,30 @@ async function init() {
     chips.appendChild(btn);
   });
 
-  // Draw route lines per zone
-  const byZone = {};
-  _allMH.forEach(m => { if (m.latitude && m.longitude) (byZone[m.zone] = byZone[m.zone]||[]).push([m.latitude, m.longitude]); });
-  zones.forEach((z, i) => {
-    if ((byZone[z]||[]).length > 1)
-      L.polyline(byZone[z], { color: ZONE_COLORS[i%ZONE_COLORS.length], weight: 2, opacity: .6 }).addTo(_map);
+  // Build route data per zone (zone-togglable via rebuildPolylines)
+  _byZone = {};
+  _allMH.forEach(m => {
+    if (!(m.latitude === 0 && m.longitude === 0) && (m.latitude || m.longitude))
+      (_byZone[m.zone] = _byZone[m.zone]||[]).push({ lat: m.latitude, lng: m.longitude });
   });
+  rebuildPolylines();
 
   // Place markers
   _allMH.forEach(m => {
-    if (!m.latitude || !m.longitude) return;
+    if (m.latitude === 0 && m.longitude === 0) return;
     const col = STATUS_COLOR[m.status] || '#27ae60';
     const marker = L.marker([m.latitude, m.longitude], { icon: makePinIcon(col) }).bindPopup(buildPopup(m));
     _markers.push([m, marker]);
     marker.addTo(_map);
+    if (m.has_joint) {
+      const starIcon = L.divIcon({
+        html: `<div style="color:${col};font-size:18px;line-height:1;text-shadow:0 0 2px #fff">★</div>`,
+        className: '',
+        iconAnchor: [9, 9]
+      });
+      L.marker([m.latitude, m.longitude], { icon: starIcon, zIndexOffset: 1000 })
+        .addTo(_map);
+    }
   });
 }
 document.addEventListener('DOMContentLoaded', init);
