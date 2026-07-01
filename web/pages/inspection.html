@@ -135,6 +135,7 @@
 nav.init('inspection');
 
 let _zonesData = [];
+let _allManholes = [];
 
 function switchTab(id, btn) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
@@ -145,8 +146,9 @@ function switchTab(id, btn) {
 
 function onZoneChange() {
   const zone = document.getElementById('sel-zone').value;
-  const zoneObj = _zonesData.find(z => z.name === zone);
-  const manholes = zoneObj ? (zoneObj.manholes || []) : [];
+  const manholes = zone === 'All Zones'
+    ? _allManholes.map(m => m.name || m)
+    : _allManholes.filter(m => (m.zone || m) === zone).map(m => m.name || m);
   const sel = document.getElementById('sel-manhole');
   sel.innerHTML = '<option value="">— Select Manhole —</option>' +
     manholes.map(m => `<option value="${m}">${m}</option>`).join('');
@@ -236,6 +238,10 @@ async function init() {
   _zonesData = zd.zones || [];
   const zoneSel = document.getElementById('sel-zone');
   zoneSel.innerHTML = _zonesData.map(z => `<option value="${z.name || z}">${z.name || z}</option>`).join('');
+
+  const mhd = await apiFetch('/api/manholes');
+  _allManholes = (mhd && mhd.manholes) ? mhd.manholes : [];
+
   onZoneChange();
 
   const insp = await apiFetch('/api/inspections');
