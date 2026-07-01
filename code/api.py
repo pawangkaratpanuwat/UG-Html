@@ -6,8 +6,10 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "analysis"))
 import db
 import zone_data
+import analysis.health_index as _hix
 
 app = FastAPI(title="GPSC Underground Cable API")
 
@@ -71,6 +73,84 @@ def _df_manholes_to_list(df):
             "has_joint": bool(r.get("Has Joint") or False),
         })
     return rows
+
+
+_STATUS_COLOR = {"Normal": "#27ae60", "Monitor": "#f39c12", "Abnormal": "#e74c3c"}
+_RISK_LABEL = {1: "LOW", 2: "LOW", 3: "MEDIUM", 4: "HIGH", 5: "CRITICAL"}
+
+PHASE_RISK_THRESHOLDS = {"CRITICAL": 5, "HIGH": 4, "MEDIUM": 3, "LOW": 2}
+
+
+def _phase_risk(hi: float) -> str:
+    l = _hix.likelihood(hi)
+    return _RISK_LABEL.get(l, "LOW")
+
+
+@app.get("/api/overview")
+def overview():
+    if not db.is_connected():
+        demo = _demo_manholes()
+        total = len(demo)
+        return {
+            "kpis": {"manholes": total, "joints": 0, "critical": 0, "warning": 0, "normal": total},
+            "route_hi": 0.0,
+            "route_hi_band": "No Data",
+            "phase_health": [
+                {"phase": "A", "health": 0.0, "risk": "LOW", "trend": "→"},
+                {"phase": "B", "health": 0.0, "risk": "LOW", "trend": "→"},
+                {"phase": "C", "health": 0.0, "risk": "LOW", "trend": "→"},
+            ],
+            "risk_points": [],
+            "end_of_life": None,
+        }
+
+    mh_df = db.get_manholes_df()
+    manholes_list = _df_manholes_to_list(mh_df)
+    total = len(manholes_list)
+    joints = sum(1 for m in manholes_list if m["has_joint"])
+    critical = sum(1 for m in manholes_list if m["status"] == "Abnormal")
+    warning = sum(1 for m in manholes_list if m["status"] == "Monitor")
+    normal = total - critical - warning
+
+    scores = [m["health_score"] for m in manholes_list if m["health_score"] > 0]
+    route_hi = round(sum(scores) / len(scores), 1) if scores else 0.0
+    route_hi_band = _hix.health_band(route_hi)
+
+    trend = db.get_phase_trend()
+    phase_scores: dict = {"A": [], "B": [], "C": []}
+    for m in manholes_list:
+        p = m.get("phase", "").upper()
+        if p in phase_scores:
+            phase_scores[p].append(m["health_score"])
+    phase_health = []
+    for ph in ("A", "B", "C"):
+        vals = phase_scores[ph]
+        hi = round(sum(vals) / len(vals), 1) if vals else 0.0
+        phase_health.append({"phase": ph, "health": hi, "risk": _phase_risk(hi), "trend": trend.get(ph, "→")})
+
+    risk_points = db.get_manhole_risk_points()
+
+    life = db.predict_remaining_life()
+    eol = None
+    for item in life:
+        if item.get("remaining_years") is not None:
+            eol = {
+                "manhole": item["manhole"],
+                "zone": item["zone"],
+                "remaining_years": item["remaining_years"],
+                "hi": item["current_hi"],
+                "confidence": item["confidence"],
+            }
+            break
+
+    return {
+        "kpis": {"manholes": total, "joints": joints, "critical": critical, "warning": warning, "normal": normal},
+        "route_hi": route_hi,
+        "route_hi_band": route_hi_band,
+        "phase_health": phase_health,
+        "risk_points": risk_points,
+        "end_of_life": eol,
+    }
 
 
 @app.get("/api/manholes")

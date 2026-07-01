@@ -84,3 +84,15 @@ def test_save_inspection_no_db_returns_ok_false():
     r = client.post("/api/inspections", json={"manhole_name": "MH-1-001", "zone": "Zone 1"})
     assert r.status_code == 200
     assert r.json()["ok"] is False
+
+
+def test_overview_shape():
+    r = client.get("/api/overview")
+    assert r.status_code == 200
+    body = r.json()
+    assert "kpis" in body
+    assert "route_hi" in body
+    assert "phase_health" in body
+    assert "risk_points" in body
+    kpis = body["kpis"]
+    assert "manholes" in kpis and "critical" in kpis and "normal" in kpis
