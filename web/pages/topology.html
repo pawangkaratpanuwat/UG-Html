@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Network Topology — GPSC</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <style>
+    #topo-wrap { display: flex; gap: 16px; }
+    #topo-svg-wrap { flex: 1; background: #fff; border-radius: 10px; overflow: auto; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); min-height: 500px; }
+    #detail-panel { width: 240px; flex-shrink: 0; }
+    svg text { font-family: 'Segoe UI', sans-serif; }
+  </style>
+</head>
+<body>
+<div id="global-spinner"></div>
+<div id="sidebar"></div>
+<main class="main-content">
+  <div class="page-header">
+    <h1>🔗 Network Topology</h1>
+    <p>Single-line cable route diagram — click a node for details</p>
+  </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <label class="form-label">Filter by Zone</label>
+    <select id="zone-filter" class="form-control" style="max-width:200px" onchange="render()">
+      <option value="">All Zones</option>
+    </select>
+  </div>
+
+  <div id="topo-wrap">
+    <div id="topo-svg-wrap"><svg id="topo-svg"></svg></div>
+    <div id="detail-panel">
+      <div class="card" id="node-detail" style="display:none">
+        <div class="card-title">Node Detail</div>
+        <div id="node-detail-content"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/api.js"></script>
+<script>
+nav.init('topology');
+
+const STATUS_COLOR = { Normal:'#27ae60', Monitor:'#f39c12', Abnormal:'#e74c3c' };
+let _nodes = [], _edges = [];
+
+async function init() {
+  const data = await apiFetch('/api/topology');
+  if (!data) return;
+  _nodes = data.nodes; _edges = data.edges;
+
+  const zones = [...new Set(_nodes.map(n => n.zone))].sort();
+  const zf = document.getElementById('zone-filter');
+  zones.forEach(z => zf.innerHTML += `<option value="${z}">${z}</option>`);
+  render();
+}
+
+function render() {
+  const zone = document.getElementById('zone-filter').value;
+  const nodes = zone ? _nodes.filter(n => n.zone === zone) : _nodes;
+  const nodeIds = new Set(nodes.map(n => n.id));
+  const edges = _edges.filter(e => nodeIds.has(e.from) && nodeIds.has(e.to));
+
+  const COL = 220, ROW_H = 60, PAD = 60, W = Math.max(800, nodes.length * COL / Math.ceil(nodes.length / 5) + PAD * 2);
+  const perRow = Math.ceil(Math.sqrt(nodes.length));
+  const H = Math.ceil(nodes.length / perRow) * ROW_H + PAD * 2;
+
+  const pos = {};
+  nodes.forEach((n, i) => {
+    const row = Math.floor(i / perRow), col = i % perRow;
+    pos[n.id] = { x: PAD + col * ((W - PAD * 2) / (perRow - 1 || 1)), y: PAD + row * ROW_H };
+  });
+
+  let svg = `<svg id="topo-svg" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">`;
+
+  // Edges
+  edges.forEach(e => {
+    const a = pos[e.from], b = pos[e.to];
+    if (a && b) svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#b0bec5" stroke-width="2" stroke-dasharray="4"/>`;
+  });
+
+  // Nodes
+  nodes.forEach(n => {
+    const p = pos[n.id];
+    const col = STATUS_COLOR[n.status] || '#27ae60';
+    const isSubstation = n.type === 'substation';
+    const label = n.label.length > 12 ? n.label.slice(0, 11) + '…' : n.label;
+    if (isSubstation) {
+      svg += `<rect x="${p.x - 30}" y="${p.y - 16}" width="60" height="32" rx="4" fill="${col}" stroke="#fff" stroke-width="2" style="cursor:pointer" onclick="showDetail('${n.id}')"/>`;
+    } else {
+      svg += `<circle cx="${p.x}" cy="${p.y}" r="16" fill="${col}" stroke="#fff" stroke-width="2" style="cursor:pointer" onclick="showDetail('${n.id}')"/>`;
+    }
+    svg += `<text x="${p.x}" y="${p.y + 28}" text-anchor="middle" font-size="9" fill="#555" style="pointer-events:none">${label}</text>`;
+  });
+  svg += '</svg>';
+
+  document.getElementById('topo-svg-wrap').innerHTML = svg;
+}
+
+function showDetail(id) {
+  const n = _nodes.find(x => x.id === id);
+  if (!n) return;
+  const col = STATUS_COLOR[n.status] || '#27ae60';
+  document.getElementById('node-detail').style.display = 'block';
+  document.getElementById('node-detail-content').innerHTML = `
+    <div style="margin-bottom:8px"><strong>${n.label}</strong></div>
+    <div style="font-size:12px;line-height:2;color:#555">
+      Zone: ${n.zone}<br>
+      Type: ${n.type}<br>
+      HI: ${n.hi?.toFixed(1)||'—'}%<br>
+      Status: <span style="background:${col};color:${n.status==='Monitor'?'#000':'#fff'};padding:1px 8px;border-radius:10px;font-size:10px;font-weight:700">${n.status}</span>
+    </div>`;
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
