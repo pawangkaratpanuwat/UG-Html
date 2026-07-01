@@ -56,7 +56,7 @@ nav.init('map');
 const STATUS_COLOR = { Normal:'#27ae60', Monitor:'#f39c12', Abnormal:'#e74c3c' };
 const ZONE_COLORS  = ['#e74c3c','#3498db','#f39c12','#9b59b6','#1abc9c','#e67e22','#34495e','#27ae60','#c0392b'];
 
-let _map, _markers = [], _allMH = [], _activeZones = new Set();
+let _map, _markers = [], _jointMarkers = [], _allMH = [], _activeZones = new Set();
 const _polylines = new Map();
 
 function makePinIcon(color) {
@@ -103,6 +103,13 @@ function renderPins() {
     if (inZone && inSearch) marker.addTo(_map);
     else _map.removeLayer(marker);
   });
+  _jointMarkers.forEach(j => _map.removeLayer(j.marker));
+  const searchVal = (document.getElementById('mh-search')?.value || '').toLowerCase();
+  _jointMarkers.forEach(j => {
+    if (!_activeZones.has(j.zone)) return;
+    if (searchVal && !j.name.toLowerCase().includes(searchVal)) return;
+    j.marker.addTo(_map);
+  });
   rebuildPolylines();
 }
 
@@ -143,7 +150,7 @@ async function init() {
   // Build route data per zone (zone-togglable via rebuildPolylines)
   _byZone = {};
   _allMH.forEach(m => {
-    if (!(m.latitude === 0 && m.longitude === 0) && (m.latitude || m.longitude))
+    if (!(m.latitude === 0 && m.longitude === 0))
       (_byZone[m.zone] = _byZone[m.zone]||[]).push({ lat: m.latitude, lng: m.longitude });
   });
   rebuildPolylines();
@@ -161,8 +168,8 @@ async function init() {
         className: '',
         iconAnchor: [9, 9]
       });
-      L.marker([m.latitude, m.longitude], { icon: starIcon, zIndexOffset: 1000 })
-        .addTo(_map);
+      const jm = L.marker([m.latitude, m.longitude], { icon: starIcon, zIndexOffset: 1000 });
+      _jointMarkers.push({ marker: jm, zone: m.zone, name: m.name });
     }
   });
 }
