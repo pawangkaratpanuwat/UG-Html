@@ -73,6 +73,12 @@
           <td><select id="f-pd-b" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
           <td><select id="f-pd-c" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
         </tr>
+        <tr>
+          <td>Thermography (ΔT)</td>
+          <td><select class="form-control" id="thermo-a"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select class="form-control" id="thermo-b"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+          <td><select class="form-control" id="thermo-c"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
+        </tr>
         <tr><td>Sheath / Bonding Current</td>
           <td><select id="f-cur-a" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
           <td><select id="f-cur-b" class="form-control"><option>Normal</option><option>Monitor</option><option>Abnormal</option></select></td>
@@ -128,6 +134,8 @@
 <script>
 nav.init('inspection');
 
+let _zonesData = [];
+
 function switchTab(id, btn) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -135,13 +143,13 @@ function switchTab(id, btn) {
   btn.classList.add('active');
 }
 
-async function onZoneChange() {
+function onZoneChange() {
   const zone = document.getElementById('sel-zone').value;
-  const mhSel = document.getElementById('sel-manhole');
-  const zd = await apiFetch('/api/manholes');
-  if (!zd) return;
-  const filtered = zd.manholes.filter(m => zone === 'All Zones' || m.zone === zone);
-  mhSel.innerHTML = filtered.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+  const zoneObj = _zonesData.find(z => z.name === zone);
+  const manholes = zoneObj ? (zoneObj.manholes || []) : [];
+  const sel = document.getElementById('sel-manhole');
+  sel.innerHTML = '<option value="">— Select Manhole —</option>' +
+    manholes.map(m => `<option value="${m}">${m}</option>`).join('');
 }
 
 async function loadPast() {
@@ -149,6 +157,7 @@ async function loadPast() {
   if (!id) return;
   const rec = await apiFetch(`/api/inspections/${id}`);
   if (!rec || !rec.manhole_name) return;
+  const r = rec;
   const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
   setVal('f-date', rec.inspect_date);
   setVal('f-tan', rec.tan_delta);
@@ -159,6 +168,16 @@ async function loadPast() {
   setVal('f-vj-a', rec.visual_jacket_a); setVal('f-vj-b', rec.visual_jacket_b); setVal('f-vj-c', rec.visual_jacket_c);
   setVal('f-lb-a', rec.link_box_a); setVal('f-lb-b', rec.link_box_b); setVal('f-lb-c', rec.link_box_c);
   setVal('f-cur-a', rec.current_a); setVal('f-cur-b', rec.current_b); setVal('f-cur-c', rec.current_c);
+  if (r.cable_type)   document.getElementById('v-type').value    = r.cable_type;
+  if (r.feeder)       document.getElementById('v-feeder').value  = r.feeder;
+  if (r.gps)          document.getElementById('v-gps').value     = r.gps;
+  if (r.location)     document.getElementById('v-loc').value     = r.location;
+  if (r.room_type)    document.getElementById('v-room').value    = r.room_type;
+  if (r.structure)    document.getElementById('v-struct').value  = r.structure;
+  if (r.grounding)    document.getElementById('v-ground').value  = r.grounding;
+  if (r.inspected_by) document.getElementById('v-insp').value    = r.inspected_by;
+  if (r.witnessed_by) document.getElementById('v-wit').value     = r.witnessed_by;
+  if (r.reviewed_by)  document.getElementById('v-rev').value     = r.reviewed_by;
 }
 
 async function saveInspection() {
@@ -179,24 +198,48 @@ async function saveInspection() {
     visual_jacket_a: g('f-vj-a'), visual_jacket_b: g('f-vj-b'), visual_jacket_c: g('f-vj-c'),
     link_box_a: g('f-lb-a'), link_box_b: g('f-lb-b'), link_box_c: g('f-lb-c'),
     current_a: g('f-cur-a'), current_b: g('f-cur-b'), current_c: g('f-cur-c'),
+    cable_type:   document.getElementById('v-type')?.value   || '',
+    feeder:       document.getElementById('v-feeder')?.value || '',
+    gps:          document.getElementById('v-gps')?.value    || '',
+    location:     document.getElementById('v-loc')?.value    || '',
+    room_type:    document.getElementById('v-room')?.value   || '',
+    structure:    document.getElementById('v-struct')?.value || '',
+    grounding:    document.getElementById('v-ground')?.value || '',
+    inspected_by: document.getElementById('v-insp')?.value   || '',
+    witnessed_by: document.getElementById('v-wit')?.value    || '',
+    reviewed_by:  document.getElementById('v-rev')?.value    || '',
+    thermo_a: document.getElementById('thermo-a')?.value || 'Normal',
+    thermo_b: document.getElementById('thermo-b')?.value || 'Normal',
+    thermo_c: document.getElementById('thermo-c')?.value || 'Normal',
   };
-  const res = await fetch('/api/inspections', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-  const body = await res.json();
-  const msg = document.getElementById('save-msg');
-  msg.style.display = 'block';
-  if (body.ok) { msg.style.background = '#d4edda'; msg.style.color = '#155724'; msg.textContent = '✅ Inspection saved successfully.'; }
-  else { msg.style.background = '#f8d7da'; msg.style.color = '#721c24'; msg.textContent = '❌ Could not save — no database connection.'; }
+  try {
+    const res = await fetch('/api/inspections', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const result = await res.json();
+    alert(`Saved! Inspection ID: ${result.id}`);
+  } catch(e) {
+    const t = document.createElement('div');
+    t.className = 'error-toast';
+    t.textContent = `Save failed — ${e.message}`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 5000);
+  }
 }
 
 async function init() {
   const zd = await apiFetch('/api/zones');
   if (!zd) return;
+  _zonesData = zd.zones || [];
   const zoneSel = document.getElementById('sel-zone');
-  zoneSel.innerHTML = zd.zones.map(z => `<option value="${z}">${z}</option>`).join('');
-  await onZoneChange();
+  zoneSel.innerHTML = _zonesData.map(z => `<option value="${z.name || z}">${z.name || z}</option>`).join('');
+  onZoneChange();
 
   const insp = await apiFetch('/api/inspections');
-  if (insp && insp.inspections.length) {
+  if (insp?.inspections?.length) {
     const pastSel = document.getElementById('sel-past');
     insp.inspections.forEach(r => {
       pastSel.innerHTML += `<option value="${r.id}">${r.manhole_name} — ${r.inspect_date}</option>`;
