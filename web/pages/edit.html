@@ -58,23 +58,34 @@ const STATUS_CLASS = { Normal: 'badge-normal', Monitor: 'badge-monitor', Abnorma
 
 function renderTable(rows) {
   const tbody = document.getElementById('insp-tbody');
+  const noData = document.getElementById('no-data');
+  const countEl = document.getElementById('row-count');
   tbody.innerHTML = '';
-  if (!rows.length) { document.getElementById('no-data').style.display = 'block'; return; }
-  document.getElementById('no-data').style.display = 'none';
-  document.getElementById('row-count').textContent = `${rows.length} records`;
+  if (!rows.length) {
+    if (noData) noData.style.display = '';
+    if (countEl) countEl.textContent = '0 records';
+    return;
+  }
+  if (noData) noData.style.display = 'none';
+  if (countEl) countEl.textContent = rows.length + ' records';
   rows.forEach(r => {
-    const sc = STATUS_CLASS[r.overall_status] || 'badge-normal';
-    tbody.innerHTML += `<tr>
-      <td>${r.id||''}</td>
-      <td><strong>${r.manhole_name||''}</strong></td>
-      <td>${r.zone||''}</td>
-      <td>${r.inspect_date||''}</td>
-      <td>${r.tan_delta||'—'}</td>
-      <td>${r.pd_value||'—'}</td>
-      <td>${r.ir_value||'—'}</td>
-      <td><span class="badge ${sc}">${r.overall_status||'Normal'}</span></td>
-      <td><button class="btn btn-danger" style="padding:4px 10px;font-size:12px" onclick="askDelete(${r.id})">🗑</button></td>
-    </tr>`;
+    const tr = document.createElement('tr');
+    const fields = [r.id, r.zone, r.manhole_name, r.inspect_date, r.overall_status];
+    fields.forEach(val => {
+      const td = document.createElement('td');
+      td.textContent = val ?? '';
+      tr.appendChild(td);
+    });
+    const tdBtn = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-danger';
+    btn.style.padding = '4px 10px';
+    btn.style.fontSize = '12px';
+    btn.textContent = '🗑 Delete';
+    btn.addEventListener('click', () => askDelete(r.id));
+    tdBtn.appendChild(btn);
+    tr.appendChild(tdBtn);
+    tbody.appendChild(tr);
   });
 }
 
@@ -98,11 +109,20 @@ function closeModal() { document.getElementById('del-modal').classList.remove('o
 
 async function confirmDelete() {
   if (!_deleteId) return;
-  const res = await fetch(`/api/inspections/${_deleteId}`, { method: 'DELETE' });
-  const body = await res.json();
-  closeModal();
-  if (body.ok) { _rows = _rows.filter(r => r.id != _deleteId); filterTable(); }
-  else { alert('Delete failed — no database connection.'); }
+  try {
+    const res = await fetch(`/api/inspections/${_deleteId}`, { method: 'DELETE' });
+    closeModal();
+    if (res.ok) {
+      _rows = _rows.filter(r => r.id !== _deleteId);
+      filterTable();
+    } else {
+      alert('Delete failed — server returned ' + res.status);
+    }
+  } catch(e) {
+    closeModal();
+    alert('Network error during delete: ' + e.message);
+  }
+  _deleteId = null;
 }
 
 function exportCSV() {
@@ -116,7 +136,7 @@ function exportCSV() {
 
 async function init() {
   const data = await apiFetch('/api/inspections');
-  if (data) { _rows = data.inspections; renderTable(_rows); }
+  if (data) { _rows = (data && data.inspections) ? data.inspections : []; renderTable(_rows); }
   else { document.getElementById('no-data').style.display = 'block'; }
 }
 document.addEventListener('DOMContentLoaded', init);
